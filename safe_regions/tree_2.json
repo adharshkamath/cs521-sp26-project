@@ -1,0 +1,84 @@
+{
+    "attribute": "npc_speed",
+    "cut": 5.95,
+    "children": [
+        {
+            "attribute": "npc_speed",
+            "cut": 2.05,
+            "children": [
+                {
+                    "classification": true,
+                    "children": null
+                },
+                {
+                    "attribute": "npc_speed",
+                    "cut": 5.15,
+                    "children": [
+                        {
+                            "attribute": "npc_speed",
+                            "cut": 2.45,
+                            "children": [
+                                {
+                                    "attribute": "sun_azimuth_angle",
+                                    "cut": 58.5,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                },
+                                {
+                                    "attribute": "npc_speed",
+                                    "cut": 4.75,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "attribute": "sun_altitude_angle",
+                            "cut": -17.5,
+                            "children": [
+                                {
+                                    "classification": true,
+                                    "children": null
+                                },
+                                {
+                                    "attribute": "sun_azimuth_angle",
+                                    "cut": 212.5,
+                                    "children": [
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "classification": true,
+            "children": null
+        }
+    ]
+}

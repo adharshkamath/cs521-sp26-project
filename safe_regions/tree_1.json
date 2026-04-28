@@ -1,0 +1,164 @@
+{
+    "attribute": "npc_speed",
+    "cut": 7.25,
+    "children": [
+        {
+            "attribute": "npc_speed",
+            "cut": 4.85,
+            "children": [
+                {
+                    "attribute": "sun_altitude_angle",
+                    "cut": 15.0,
+                    "children": [
+                        {
+                            "attribute": "npc_speed",
+                            "cut": 3.95,
+                            "children": [
+                                {
+                                    "attribute": "fog_density",
+                                    "cut": 49.0,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                },
+                                {
+                                    "attribute": "fog_density",
+                                    "cut": 51.5,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "attribute": "npc_speed",
+                            "cut": 1.75,
+                            "children": [
+                                {
+                                    "attribute": "fog_density",
+                                    "cut": 44.0,
+                                    "children": [
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                },
+                                {
+                                    "attribute": "fog_density",
+                                    "cut": 64.5,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "attribute": "fog_density",
+                    "cut": 55.5,
+                    "children": [
+                        {
+                            "attribute": "sun_altitude_angle",
+                            "cut": 2.5,
+                            "children": [
+                                {
+                                    "attribute": "npc_speed",
+                                    "cut": 4.95,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        }
+                                    ]
+                                },
+                                {
+                                    "attribute": "npc_speed",
+                                    "cut": 6.85,
+                                    "children": [
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "attribute": "npc_speed",
+                            "cut": 4.95,
+                            "children": [
+                                {
+                                    "attribute": "sun_altitude_angle",
+                                    "cut": -50.0,
+                                    "children": [
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": false,
+                                            "children": null
+                                        }
+                                    ]
+                                },
+                                {
+                                    "attribute": "precipitation",
+                                    "cut": 89.5,
+                                    "children": [
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        },
+                                        {
+                                            "classification": true,
+                                            "children": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "classification": true,
+            "children": null
+        }
+    ]
+}
