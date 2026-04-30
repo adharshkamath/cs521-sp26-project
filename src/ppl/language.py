@@ -160,32 +160,29 @@ class InferenceProgram:
             distribution.normalize()
             return distribution
         elif self.method == "importance_sampling":
-            for _ in range(self.method_args["num_samples"]):
-                # We already drew samples based on values drawn from the support distribution.
-                # Those samples have a certain odds of occuring under the true contingent distribution.
-                # We can transform the proxy distribution into the true distribution by reweighting the samples
-                # according to importance sampling.
-                log_weighted_proxy = []
-                for proxy_draw, proxy_log_density, return_value in self.proxy_samples:
-                    # Importance sampling reweighting in log space:
-                    # log w = log p_true(proxy_draw) - log p_proxy(proxy_draw) + log score(proxy_draw)
-                    true_log_density = self.sampling_program.get_log_density(proxy_draw, contingency_variables)
-                    log_score = self.weighting_forward_program.execute_log_weight(proxy_draw, contingency_variables)
+            # We already drew proxy samples from the support distribution during initialization.
+            # Reweight that fixed proxy set once under the true contingent distribution.
+            log_weighted_proxy = []
+            for proxy_draw, proxy_log_density, return_value in self.proxy_samples:
+                # Importance sampling reweighting in log space:
+                # log w = log p_true(proxy_draw) - log p_proxy(proxy_draw) + log score(proxy_draw)
+                true_log_density = self.sampling_program.get_log_density(proxy_draw, contingency_variables)
+                log_score = self.weighting_forward_program.execute_log_weight(proxy_draw, contingency_variables)
 
-                    # Perform reweighting in log space for numerical stability.
-                    if not math.isfinite(true_log_density) or not math.isfinite(proxy_log_density):
-                        continue
-                    if not math.isfinite(log_score):
-                        continue
+                # Perform reweighting in log space for numerical stability.
+                if not math.isfinite(true_log_density) or not math.isfinite(proxy_log_density):
+                    continue
+                if not math.isfinite(log_score):
+                    continue
 
-                    log_reweighting = true_log_density - proxy_log_density
-                    combined_log_weight = log_score + log_reweighting
-                    if not math.isfinite(combined_log_weight):
-                        continue
-                    log_weighted_proxy.append((return_value, combined_log_weight))
+                log_reweighting = true_log_density - proxy_log_density
+                combined_log_weight = log_score + log_reweighting
+                if not math.isfinite(combined_log_weight):
+                    continue
+                log_weighted_proxy.append((return_value, combined_log_weight))
 
-                if not log_weighted_proxy:
-                    raise ValueError("Importance sampling produced no positive weights")
+            if not log_weighted_proxy:
+                raise ValueError("Importance sampling produced no positive weights")
 
             distribution = DistributionType(log_weighted_proxy)
             distribution.normalize()
