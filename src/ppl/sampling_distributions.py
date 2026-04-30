@@ -1,6 +1,8 @@
 import math
 import random
 
+import numpy as np
+
 from src.ppl import language
 
 
@@ -35,11 +37,12 @@ class NormalSamplingProgram(language.SamplingProgram):
         self.variance = variance
         self.stddev = math.sqrt(variance)
 
-    def sample(self, contingency_variables):
-        return random.gauss(self.mean, self.stddev)
+    def sample_batch(self, contingency_variables, num_samples):
+        return np.random.normal(self.mean, self.stddev, size=num_samples)
 
-    def get_log_density(self, x, contingency_variables):
-        return normal_log_density(x, self.mean, self.variance)
+    def get_log_density_batch(self, values, contingency_variables):
+        values = np.asarray(values, dtype=float)
+        return -0.5 * np.log(2 * math.pi * self.variance) - ((values - self.mean) ** 2) / (2 * self.variance)
 
 
 class StudentTSamplingProgram(language.SamplingProgram):
@@ -52,16 +55,21 @@ class StudentTSamplingProgram(language.SamplingProgram):
         self.scale = scale
         self.degrees_of_freedom = degrees_of_freedom
 
-    def sample(self, contingency_variables):
-        # Draw t = Z / sqrt(V / nu), where Z ~ N(0,1) and V ~ ChiSquare(nu).
-        nu = self.degrees_of_freedom
-        z = random.gauss(0, 1)
-        v = random.gammavariate(nu / 2, 2.0)
-        t = z / math.sqrt(v / nu)
-        return self.mean + self.scale * t
+    def sample_batch(self, contingency_variables, num_samples):
+        t_samples = np.random.standard_t(self.degrees_of_freedom, size=num_samples)
+        return self.mean + self.scale * t_samples
 
-    def get_log_density(self, x, contingency_variables):
-        return student_t_log_density(x, self.mean, self.scale, self.degrees_of_freedom)
+    def get_log_density_batch(self, values, contingency_variables):
+        values = np.asarray(values, dtype=float)
+        z = (values - self.mean) / self.scale
+        nu = self.degrees_of_freedom
+        return (
+            math.lgamma((nu + 1) / 2)
+            - math.lgamma(nu / 2)
+            - 0.5 * math.log(nu * math.pi)
+            - math.log(self.scale)
+            - ((nu + 1) / 2) * np.log(1 + (z * z) / nu)
+        )
 
     def variance(self):
         nu = self.degrees_of_freedom
