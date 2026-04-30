@@ -181,7 +181,7 @@ class InferenceProgram:
         self.weighting_forward_program = weighting_forward_program
         self.method = method
         self.method_args = method_args
-        self.initialized = False
+        self.do_method_initialization(method, method_args)
 
     def _get_num_workers(self):
         return max(1, int(self.method_args.get("num_workers", 1)))
@@ -240,21 +240,12 @@ class InferenceProgram:
         num_workers = self._get_num_workers()
         if self._parallelize_here(num_workers, len(proxy_draws)):
             chunk_sizes = _chunk_sizes(len(proxy_draws), num_workers)
-            sample_chunks = []
-            start_index = 0
-            for chunk_size in chunk_sizes:
-                sample_chunks.append(proxy_draws[start_index:start_index + chunk_size])
-                start_index += chunk_size
-            chunk_results = self._run_in_process_pool(
-                _run_forward_chunk_worker,
-                sample_chunks,
-                contingency_variables=None,
-            )
-            values = []
-            for chunk in chunk_results:
-                values.extend(chunk)
-            return values
-
+            offsets = [0]
+            for s in chunk_sizes:
+                offsets.append(offsets[-1] + s)
+            chunks = [proxy_draws[offsets[i]:offsets[i + 1]] for i in range(len(chunk_sizes))]
+            chunk_results = self._run_in_process_pool(_run_forward_chunk_worker, chunks)
+            return [val for chunk in chunk_results for val in chunk]
         return _execute_forward_batch(self.weighting_forward_program, proxy_draws)
 
     def do_method_initialization(self, method, method_args):
@@ -291,10 +282,6 @@ class InferenceProgram:
             raise ValueError(f"Unknown inference method: {method}")
 
     def run_inference(self, contingency_variables):
-        if not self.initialized:
-            self.do_method_initialization(self.method, self.method_args)
-            self.initialized = True
-
         if self.method == "naive_sampling":
             return self._evaluate_naive_distribution(contingency_variables)
         elif self.method == "importance_sampling":
