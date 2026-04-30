@@ -4,13 +4,13 @@ import random
 from src.ppl import language
 
 
-def normal_density(x, mean, variance):
+def normal_log_density(x, mean, variance):
     if variance <= 0:
         raise ValueError("Normal variance must be positive")
-    return (2 * math.pi * variance) ** -0.5 * math.exp(-((x - mean) ** 2) / (2 * variance))
+    return -0.5 * math.log(2 * math.pi * variance) - ((x - mean) ** 2) / (2 * variance)
 
 
-def student_t_density(x, mean, scale, degrees_of_freedom):
+def student_t_log_density(x, mean, scale, degrees_of_freedom):
     if scale <= 0:
         raise ValueError("Student-t scale must be positive")
     if degrees_of_freedom <= 0:
@@ -18,9 +18,13 @@ def student_t_density(x, mean, scale, degrees_of_freedom):
 
     z = (x - mean) / scale
     nu = degrees_of_freedom
-    numerator = math.gamma((nu + 1) / 2)
-    denominator = math.sqrt(nu * math.pi) * math.gamma(nu / 2) * scale
-    return (numerator / denominator) * (1 + (z * z) / nu) ** (-(nu + 1) / 2)
+    return (
+        math.lgamma((nu + 1) / 2)
+        - math.lgamma(nu / 2)
+        - 0.5 * math.log(nu * math.pi)
+        - math.log(scale)
+        - ((nu + 1) / 2) * math.log(1 + (z * z) / nu)
+    )
 
 
 class NormalSamplingProgram(language.SamplingProgram):
@@ -34,8 +38,8 @@ class NormalSamplingProgram(language.SamplingProgram):
     def sample(self, contingency_variables):
         return random.gauss(self.mean, self.stddev)
 
-    def get_density(self, x, contingency_variables):
-        return normal_density(x, self.mean, self.variance)
+    def get_log_density(self, x, contingency_variables):
+        return normal_log_density(x, self.mean, self.variance)
 
 
 class StudentTSamplingProgram(language.SamplingProgram):
@@ -56,8 +60,8 @@ class StudentTSamplingProgram(language.SamplingProgram):
         t = z / math.sqrt(v / nu)
         return self.mean + self.scale * t
 
-    def get_density(self, x, contingency_variables):
-        return student_t_density(x, self.mean, self.scale, self.degrees_of_freedom)
+    def get_log_density(self, x, contingency_variables):
+        return student_t_log_density(x, self.mean, self.scale, self.degrees_of_freedom)
 
     def variance(self):
         nu = self.degrees_of_freedom

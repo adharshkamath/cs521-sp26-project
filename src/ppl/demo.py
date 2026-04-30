@@ -5,11 +5,8 @@ import random
 import importlib
 
 from src.ppl import language
-from src.ppl.sampling_distributions import student_t_with_mean_variance
+from src.ppl.sampling_distributions import normal_log_density, student_t_with_mean_variance
 from src.ppl.summary_statistics import Expectation, Variance
-
-def normal_density(x, mean, variance):
-    return (2 * math.pi * variance) ** -0.5 * math.exp(-(x - mean)**2 / (2 * variance))
 
 
 def construct_second_order_program(inner_method, inner_method_args, outer_method, outer_method_args):
@@ -33,20 +30,19 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
             x = contingency_variables
             y = random.gauss(0, (1 + x**2)**0.5)
             return y
-        def get_density(self, value, contingency_variables):
+        def get_log_density(self, value, contingency_variables):
             x = contingency_variables
             y = value
             variance = 1 + x**2
-            # density of gaussian is 1/sqrt((2 * pi * variance)) * exp(-y^2 / (2 * variance))
-            return normal_density(y, 0, variance)
+            return normal_log_density(y, 0, variance)
         
     class InnerWeightingForwardProgram(language.WeightingForwardProgram):
         def execute_forward(self, sample):
             # the forward just returns the sample, since we want to compute the variance of the distribution over y
             return sample
-        def execute_weight(self, sample, contingency_variables):
-            # the weight is 1 since we are sampling from the true distribution
-            return 1
+        def execute_log_weight(self, sample, contingency_variables):
+            # The log score is 0 since we are sampling from the true distribution.
+            return 0.0
     
     inner_program = language.InferenceProgram(InnerSamplingProgram(), InnerWeightingForwardProgram(), inner_method, inner_method_args)
 
@@ -56,8 +52,8 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
             # the outer program just samples x from a standard normal and then runs the inner program to get a sample of y, which is what we return
             x = random.gauss(0, 1)
             return x
-        def get_density(self, value, contingency_variables):
-            return normal_density(value, 0, 1)
+        def get_log_density(self, value, contingency_variables):
+            return normal_log_density(value, 0, 1)
         
     class OuterWeightingForwardProgram(language.WeightingForwardProgram):
         def execute_forward(self, sample):
@@ -65,9 +61,9 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
             subdistr = inner_program.run_inference(sample)
             return Variance().compute(subdistr.dataset)
 
-        def execute_weight(self, sample, contingency_variables):
-            # the weight is 1 since we are sampling from the true distribution
-            return 1
+        def execute_log_weight(self, sample, contingency_variables):
+            # The log score is 0 since we are sampling from the true distribution.
+            return 0.0
         
     outer_program = language.InferenceProgram(OuterSamplingProgram(), OuterWeightingForwardProgram(), outer_method, outer_method_args)
     return outer_program

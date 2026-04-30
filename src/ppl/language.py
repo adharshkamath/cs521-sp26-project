@@ -1,4 +1,15 @@
+import math
 from copy import copy, deepcopy
+
+
+def logsumexp(log_values):
+    finite_values = [value for value in log_values if math.isfinite(value)]
+    if not finite_values:
+        return float("-inf")
+
+    max_log_value = max(finite_values)
+    shifted_sum = sum(math.exp(value - max_log_value) for value in finite_values)
+    return max_log_value + math.log(shifted_sum)
 
 class DistributionType:
     """
@@ -8,29 +19,36 @@ class DistributionType:
     def __init__(self, dataset):
         self.dataset = copy(dataset) # shallow copy, we shouldn't be mutating values anyways
 
-    def add_sample(self, value, weight):
+    def add_sample(self, value, log_weight):
         """
-        Adds a sample to the dataset with the given value and weight. This is used for importance sampling inference.
+        Adds a sample to the dataset with the given log-weight.
         """
-        self.dataset.append((value, weight))
+        self.dataset.append((value, log_weight))
 
     def normalize(self):
         """
-        Normalizes the dataset so that the weights sum to 1. This is used for importance sampling inference.
+        Normalizes the dataset in log space so that exp(log_weight) sums to 1.
         """
-        total_weight = sum(weight for _, weight in self.dataset)
-        if total_weight <= 0:
-            raise ValueError("Total weight cannot be zero or negative when normalizing.")
-        self.dataset = [(value, weight / total_weight) for value, weight in self.dataset]
+        if not self.dataset:
+            raise ValueError("Cannot normalize an empty dataset.")
+
+        log_total_weight = logsumexp([log_weight for _, log_weight in self.dataset])
+        if not math.isfinite(log_total_weight):
+            raise ValueError("Cannot normalize log-weights when all are non-finite.")
+
+        self.dataset = [
+            (value, log_weight - log_total_weight)
+            for value, log_weight in self.dataset
+        ]
 
 
 class SamplingProgram:
-    def get_density(self, x, contingency_variables):
+    def get_log_density(self, x, contingency_variables):
         """
-        Returns the density of a distribution at a given point x, conditioned on some contingency variables.
-        Mass semantics are TBD.
+        Returns the natural log density at x, conditioned on contingency variables.
 
-        This is used by importance sampling inference. It must agree with `sample`.
+        Implementations should return `float("-inf")` for zero-density points.
+        This is used by importance sampling inference and must agree with `sample`.
         """
         raise NotImplementedError("Subclasses must implement this method.")
 
@@ -38,26 +56,26 @@ class SamplingProgram:
         """
         Semantics: a program that returns a sample from a distribution, conditioned on some contingency variables.
 
-        This is used by naive sampling inference. It must agree with `get_density`.
+        This is used by naive sampling inference. It must agree with `get_log_density`.
         """
         raise NotImplementedError("Subclasses must implement this method.")
 
-    def sample_with_density(self, contingency_variables):
+    def sample_with_log_density(self, contingency_variables):
         """
-        Used when both are needed. Can be re-implemented for efficiency, but by default is correct.
+        Used when both sample and log density are needed. Can be re-implemented for efficiency.
         """
         sample = self.sample(contingency_variables)
-        density = self.get_density(sample, contingency_variables)
-        return sample, density
+        log_density = self.get_log_density(sample, contingency_variables)
+        return sample, log_density
 
 
 class WeightingForwardProgram:
     """
-    Runs a calculation with possible weighting obesrvations and returns (return_value, weight). Takes in two classes of variables:
-     - Direct observables: these variables are allowed to impact the return value of the program, in addition to the weight.
+        Runs a calculation with possible weighting observations and returns (return_value, log_weight). Takes in two classes of variables:
+         - Direct observables: these variables are allowed to impact the return value of the program, in addition to the log weight.
        Notably, anything that is indirectly observable in a sub-inference (changing the weight of a sub-distribution) is directly
        observable in the parent inference since it changes the value of the returned distribution.
-     - Indirect observables: these variables are only allowed to impact the weight of the program, and not the return value.
+         - Indirect observables: these variables are only allowed to impact the log weight of the program, and not the return value.
     """
 
     def execute_forward(self, direct_observables):
@@ -66,9 +84,9 @@ class WeightingForwardProgram:
         """
         raise NotImplementedError("Subclasses must implement this method.")
 
-    def execute_weight(self, direct_observables, indirect_observables):
+    def execute_log_weight(self, direct_observables, indirect_observables):
         """
-        Returns just the weight. This may draw random variables.
+        Returns just the log weight (or `-inf` for zero weight). This may draw random variables.
         """
         raise NotImplementedError("Subclasses must implement this method.")
 
@@ -76,7 +94,7 @@ class WeightingForwardProgram:
 class SummaryStatistic:
     def compute(self, data):
         """
-        Given a distribution (weighted normalized dataset) computes a summary statistic, such as mean or a more complex function.
+        Given a distribution (log-weighted normalized dataset) computes a summary statistic, such as mean or a more complex function.
         distr(X) --> Y
         """
         raise NotImplementedError("Subclasses must implement this method.")
@@ -112,12 +130,16 @@ class InferenceProgram:
             num_basis_samples = int(method_args["num_basis_samples"])
             self.proxy_samples = []
             for _ in range(num_basis_samples):
-                # draw a contingency variable from the support distribution.
-                proxy_draw, proxy_density = method_args[
+                # Draw a contingency variable from the support distribution.
+                proxy_draw, proxy_log_density = method_args[
                     "support_distribution"
-                ].sample_with_density(None)
+                ].sample_with_log_density(None)
+                if not math.isfinite(proxy_log_density):
+                    continue
                 return_value = self.weighting_forward_program.execute_forward(proxy_draw)
-                self.proxy_samples.append((proxy_draw, proxy_density, return_value))
+                self.proxy_samples.append((proxy_draw, proxy_log_density, return_value))
+            if not self.proxy_samples:
+                raise ValueError("Importance sampling support distribution produced no finite-density samples")
         else:
             raise ValueError(f"Unknown inference method: {method}")
 
@@ -127,13 +149,13 @@ class InferenceProgram:
             self.initialized = True
 
         if self.method == "naive_sampling":
-            # From the true distribution, draw samples and execute their forward and weight.
+            # From the true distribution, draw samples and execute their forward and log weight.
             samples = []
             for _ in range(self.method_args["num_samples"]):
                 sample = self.sampling_program.sample(contingency_variables)
                 value = self.weighting_forward_program.execute_forward(sample)
-                weight = self.weighting_forward_program.execute_weight(sample, contingency_variables)
-                samples.append((value, weight))
+                log_weight = self.weighting_forward_program.execute_log_weight(sample, contingency_variables)
+                samples.append((value, log_weight))
             distribution = DistributionType(samples)
             distribution.normalize()
             return distribution
@@ -143,15 +165,29 @@ class InferenceProgram:
                 # Those samples have a certain odds of occuring under the true contingent distribution.
                 # We can transform the proxy distribution into the true distribution by reweighting the samples
                 # according to importance sampling.
-                reweighted_proxy = []
-                for proxy_draw, proxy_density, return_value in self.proxy_samples:
-                    # To do importance sampling, we need a reweighting factor based on the density under the 
-                    # proxy draw vs the density under the true contingent distribution.
-                    true_density = self.sampling_program.get_density(proxy_draw, contingency_variables)
-                    reweighting_factor = true_density / proxy_density # TODO change everything to log space eventually
-                    weight = self.weighting_forward_program.execute_weight(proxy_draw, contingency_variables)
-                    reweighted_proxy.append((return_value, weight * reweighting_factor))
-            distribution = DistributionType(reweighted_proxy)
+                log_weighted_proxy = []
+                for proxy_draw, proxy_log_density, return_value in self.proxy_samples:
+                    # Importance sampling reweighting in log space:
+                    # log w = log p_true(proxy_draw) - log p_proxy(proxy_draw) + log score(proxy_draw)
+                    true_log_density = self.sampling_program.get_log_density(proxy_draw, contingency_variables)
+                    log_score = self.weighting_forward_program.execute_log_weight(proxy_draw, contingency_variables)
+
+                    # Perform reweighting in log space for numerical stability.
+                    if not math.isfinite(true_log_density) or not math.isfinite(proxy_log_density):
+                        continue
+                    if not math.isfinite(log_score):
+                        continue
+
+                    log_reweighting = true_log_density - proxy_log_density
+                    combined_log_weight = log_score + log_reweighting
+                    if not math.isfinite(combined_log_weight):
+                        continue
+                    log_weighted_proxy.append((return_value, combined_log_weight))
+
+                if not log_weighted_proxy:
+                    raise ValueError("Importance sampling produced no positive weights")
+
+            distribution = DistributionType(log_weighted_proxy)
             distribution.normalize()
             return distribution
         else:
