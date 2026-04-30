@@ -91,9 +91,10 @@ def test_second_order_program_naive(samples_range, num_workers=1):
         expectation = Expectation().compute(distribution.dataset)
         print(f"Expectation of variance: {expectation}, expected value is 2")
 
-def test_second_order_program_importance(samples_range, num_basis_samples, num_workers=1):
+def test_second_order_program_importance(samples_range, num_workers=1):
     for num_samples in samples_range:
         print(f"Testing second-order program with importance sampling and {num_samples} samples...")
+        num_basis_samples = num_samples
         support_distribution = student_t_with_mean_variance(mean=0, variance=2, degrees_of_freedom=4)
         program = construct_second_order_program(
             "naive_sampling",
@@ -137,7 +138,7 @@ def maybe_tqdm(iterable, desc, leave=False):
     return tqdm_fn(iterable, desc=desc, leave=leave)
 
 
-def test_second_order_program_end_to_end(num_trials=100, sample_sizes=(100, 1000, 5000), num_basis_samples=500, num_workers=1):
+def test_second_order_program_end_to_end(num_trials=100, sample_sizes=(100, 1000, 5000), num_workers=1):
     """
     End-to-end Monte Carlo test for the second-order program.
 
@@ -153,6 +154,7 @@ def test_second_order_program_end_to_end(num_trials=100, sample_sizes=(100, 1000
     for num_samples in sample_sizes:
         naive_trial_estimates = []
         importance_trial_estimates = []
+        num_basis_samples = num_samples
         trial_iterator = range(num_trials)
         trial_iterator = maybe_tqdm(
             trial_iterator,
@@ -224,7 +226,6 @@ def main():
     test_second_order_program_end_to_end(
         num_trials=100,
         sample_sizes=(100, 1000, 5000),
-        num_basis_samples=500,
         num_workers=num_workers,
     )
 
