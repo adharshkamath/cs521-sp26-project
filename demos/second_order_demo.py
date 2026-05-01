@@ -9,7 +9,11 @@ import importlib.util
 import numpy as np
 
 from src.ppl import language
-from src.ppl.sampling_distributions import normal_log_density, student_t_with_mean_variance
+from src.ppl.sampling_distributions import (
+    NormalDistribution,
+    lift_distribution_to_sampling_program,
+    student_t_distribution_with_mean_variance,
+)
 from src.ppl.summary_statistics import Expectation, Variance
 
 
@@ -29,17 +33,9 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
     // epxect distr_over_var to have expectation 2
     """
     # Construct the inner program first, which takes a contingency variable x
-    class InnerSamplingProgram(language.SamplingProgram):
-        def sample_batch(self, contingency_variables, num_samples):
-            x = contingency_variables
-            variance = 1 + x**2
-            return np.random.normal(0, variance**0.5, size=num_samples)
-
-        def get_log_density_batch(self, values, contingency_variables):
-            x = contingency_variables
-            y = np.asarray(values, dtype=float)
-            variance = 1 + x**2
-            return normal_log_density(y, 0, variance)
+    inner_sampling_program = lift_distribution_to_sampling_program(
+        lambda x: NormalDistribution(mean=0, variance=1 + x**2)
+    )
         
     class InnerWeightingForwardProgram(language.WeightingForwardProgram):
         def execute_forward_batch(self, sample_batch):
@@ -50,17 +46,17 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
             # The log score is 0 since we are sampling from the true distribution.
             return np.zeros(len(sample_batch), dtype=float)
     
-    inner_program = language.InferenceProgram(InnerSamplingProgram(), InnerWeightingForwardProgram(), inner_method, inner_method_args)
+    inner_program = language.InferenceProgram(
+        inner_sampling_program,
+        InnerWeightingForwardProgram(),
+        inner_method,
+        inner_method_args,
+    )
 
     # Now construct the outer program, which has no contingency variables
-    class OuterSamplingProgram(language.SamplingProgram):
-        def sample_batch(self, contingency_variables, num_samples):
-            # the outer program just samples x from a standard normal and then runs the inner program to get a sample of y, which is what we return
-            return np.random.normal(0, 1, size=num_samples)
-
-        def get_log_density_batch(self, values, contingency_variables):
-            values = np.asarray(values, dtype=float)
-            return normal_log_density(values, 0, 1)
+    outer_sampling_program = lift_distribution_to_sampling_program(
+        NormalDistribution(mean=0, variance=1)
+    )
         
     class OuterWeightingForwardProgram(language.WeightingForwardProgram):
         def execute_forward_batch(self, sample_batch):
@@ -75,7 +71,12 @@ def construct_second_order_program(inner_method, inner_method_args, outer_method
             # The log score is 0 since we are sampling from the true distribution.
             return np.zeros(len(sample_batch), dtype=float)
         
-    outer_program = language.InferenceProgram(OuterSamplingProgram(), OuterWeightingForwardProgram(), outer_method, outer_method_args)
+    outer_program = language.InferenceProgram(
+        outer_sampling_program,
+        OuterWeightingForwardProgram(),
+        outer_method,
+        outer_method_args,
+    )
     return outer_program
 
 def test_second_order_program_naive(samples_range, num_workers=1):
@@ -95,7 +96,9 @@ def test_second_order_program_importance(samples_range, num_workers=1):
     for num_samples in samples_range:
         print(f"Testing second-order program with importance sampling and {num_samples} samples...")
         num_basis_samples = num_samples
-        support_distribution = student_t_with_mean_variance(mean=0, variance=2, degrees_of_freedom=4)
+        support_distribution = lift_distribution_to_sampling_program(
+            student_t_distribution_with_mean_variance(mean=0, variance=2, degrees_of_freedom=4)
+        )
         program = construct_second_order_program(
             "naive_sampling",
             {"num_samples": num_basis_samples, "num_workers": num_workers},
@@ -173,8 +176,12 @@ def test_second_order_program_end_to_end(num_trials=100, sample_sizes=(100, 1000
             naive_estimate = Expectation().compute(naive_distribution.dataset)
             naive_trial_estimates.append(naive_estimate)
 
-            support_distribution = student_t_with_mean_variance(
-                mean=0, variance=2, degrees_of_freedom=4
+            support_distribution = lift_distribution_to_sampling_program(
+                student_t_distribution_with_mean_variance(
+                    mean=0,
+                    variance=3,
+                    degrees_of_freedom=4,
+                )
             )
             importance_program = construct_second_order_program(
                 "naive_sampling",

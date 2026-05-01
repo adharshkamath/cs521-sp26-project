@@ -9,7 +9,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from src.ppl import language
-from src.ppl.sampling_distributions import normal_log_density, student_t_with_mean_variance
+from src.ppl.sampling_distributions import (
+	NormalDistribution,
+	lift_distribution_to_sampling_program,
+	student_t_distribution_with_mean_variance,
+)
 from src.ppl.summary_statistics import Expectation, Variance
 
 
@@ -48,17 +52,9 @@ def construct_third_order_program(
 		validating against a closed-form ground-truth value.
 	"""
 
-	class InnerSamplingProgram(language.SamplingProgram):
-		def sample_batch(self, contingency_variables, num_samples):
-			y = contingency_variables
-			variance = 1 + y**2
-			return np.random.normal(0, variance**0.5, size=num_samples)
-
-		def get_log_density_batch(self, values, contingency_variables):
-			y = contingency_variables
-			z = np.asarray(values, dtype=float)
-			variance = 1 + y**2
-			return normal_log_density(z, 0, variance)
+	inner_sampling_program = lift_distribution_to_sampling_program(
+		lambda y: NormalDistribution(mean=0, variance=1 + y**2)
+	)
 
 	class InnerWeightingForwardProgram(language.WeightingForwardProgram):
 		def execute_forward_batch(self, sample_batch):
@@ -68,23 +64,15 @@ def construct_third_order_program(
 			return np.zeros(len(sample_batch), dtype=float)
 
 	inner_program = language.InferenceProgram(
-		InnerSamplingProgram(),
+		inner_sampling_program,
 		InnerWeightingForwardProgram(),
 		outer_method,
 		build_method_args(outer_method, level_num_samples, num_workers),
 	)
 
-	class MiddleSamplingProgram(language.SamplingProgram):
-		def sample_batch(self, contingency_variables, num_samples):
-			x = contingency_variables
-			variance = 1 + x**2
-			return np.random.normal(0, variance**0.5, size=num_samples)
-
-		def get_log_density_batch(self, values, contingency_variables):
-			x = contingency_variables
-			y = np.asarray(values, dtype=float)
-			variance = 1 + x**2
-			return normal_log_density(y, 0, variance)
+	middle_sampling_program = lift_distribution_to_sampling_program(
+		lambda x: NormalDistribution(mean=0, variance=1 + x**2)
+	)
 
 	class MiddleWeightingForwardProgram(language.WeightingForwardProgram):
 		def execute_forward_batch(self, sample_batch):
@@ -98,19 +86,15 @@ def construct_third_order_program(
 			return np.zeros(len(sample_batch), dtype=float)
 
 	middle_program = language.InferenceProgram(
-		MiddleSamplingProgram(),
+		middle_sampling_program,
 		MiddleWeightingForwardProgram(),
 		outer_method,
 		build_method_args(outer_method, level_num_samples, num_workers),
 	)
 
-	class OuterSamplingProgram(language.SamplingProgram):
-		def sample_batch(self, contingency_variables, num_samples):
-			return np.random.normal(0, 1, size=num_samples)
-
-		def get_log_density_batch(self, values, contingency_variables):
-			x = np.asarray(values, dtype=float)
-			return normal_log_density(x, 0, 1)
+	outer_sampling_program = lift_distribution_to_sampling_program(
+		NormalDistribution(mean=0, variance=1)
+	)
 
 	class OuterWeightingForwardProgram(language.WeightingForwardProgram):
 		def execute_forward_batch(self, sample_batch):
@@ -124,7 +108,7 @@ def construct_third_order_program(
 			return np.zeros(len(sample_batch), dtype=float)
 
 	return language.InferenceProgram(
-		OuterSamplingProgram(),
+		outer_sampling_program,
 		OuterWeightingForwardProgram(),
 		outer_method,
 		outer_method_args,
@@ -135,7 +119,13 @@ def build_method_args(method_name, level_num_samples, num_workers):
 	if method_name == "naive_sampling":
 		return {"num_samples": level_num_samples, "num_workers": num_workers}
 	if method_name == "importance_sampling":
-		support_distribution = student_t_with_mean_variance(mean=0, variance=2, degrees_of_freedom=4)
+		support_distribution = lift_distribution_to_sampling_program(
+			student_t_distribution_with_mean_variance(
+				mean=0,
+				variance=3,
+				degrees_of_freedom=4,
+			)
+		)
 		return {
 			"support_distribution": support_distribution,
 			"num_basis_samples": level_num_samples,
@@ -278,7 +268,7 @@ def main():
 		sample_sizes=sample_sizes,
 		num_workers=num_workers,
 	)
-	plot_results(sample_sizes, results, output_dir=os.path.dirname(__file__))
+	plot_results(sample_sizes, results, output_dir=os.path.join(os.path.dirname(__file__), "figures"))
 
 
 if __name__ == "__main__":
