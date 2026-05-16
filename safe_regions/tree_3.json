@@ -1,0 +1,24 @@
+{
+    "attribute": "precipitation",
+    "cut": 65.0,
+    "children": [
+        {
+            "classification": true,
+            "children": null
+        },
+        {
+            "attribute": "npc_speed",
+            "cut": 2.9,
+            "children": [
+                {
+                    "classification": false,
+                    "children": null
+                },
+                {
+                    "classification": true,
+                    "children": null
+                }
+            ]
+        }
+    ]
+}
